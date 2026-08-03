@@ -74,6 +74,28 @@ st.markdown("""
         padding: 15px;
         margin: 10px 0;
     }
+    
+    .stButton > button {
+        background: linear-gradient(135deg, #ff8a80 0%, #ff5252 100%);
+        color: white;
+        border: none;
+        border-radius: 8px;
+        padding: 8px 16px;
+        font-size: 14px;
+        transition: all 0.3s ease;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    
+    .stButton > button:hover {
+        background: linear-gradient(135deg, #ff5252 0%, #ff1744 100%);
+        transform: translateY(-2px);
+        box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+    }
+    
+    .delete-button {
+        margin-top: 10px;
+        width: 100%;
+    }
 </style>
 """, unsafe_allow_html=True)
 
@@ -160,6 +182,14 @@ def save_task(task_data):
         task_data['is_reminder'],
         task_data['deadline']
     ))
+    conn.commit()
+    conn.close()
+
+# Función para eliminar tarea
+def delete_task(task_id):
+    conn = sqlite3.connect('tasks.db')
+    c = conn.cursor()
+    c.execute('DELETE FROM tasks WHERE id = ?', (task_id,))
     conn.commit()
     conn.close()
 
@@ -278,6 +308,10 @@ if urgent_tasks:
                 <small>📅 {task[6]}</small>
             </div>
             """, unsafe_allow_html=True)
+            if st.button(f"🗑️ Eliminar", key=f"urgent_{task[0]}", use_container_width=True):
+                delete_task(task[0])
+                st.success("✅ Tarea eliminada")
+                st.rerun()
 
 # Sección de tareas normales
 if normal_tasks:
@@ -294,6 +328,10 @@ if normal_tasks:
                 <small>📅 {task[6]}</small>
             </div>
             """, unsafe_allow_html=True)
+            if st.button(f"🗑️ Eliminar", key=f"normal_{task[0]}", use_container_width=True):
+                delete_task(task[0])
+                st.success("✅ Tarea eliminada")
+                st.rerun()
 
 # Sección de recordatorios
 reminder_tasks = []
@@ -315,6 +353,10 @@ if reminder_tasks:
                 <small>📅 {task[6]}</small>
             </div>
             """, unsafe_allow_html=True)
+            if st.button(f"🗑️ Eliminar", key=f"reminder_{task[0]}", use_container_width=True):
+                delete_task(task[0])
+                st.success("✅ Tarea eliminada")
+                st.rerun()
 
 # Footer
 st.markdown("---")
