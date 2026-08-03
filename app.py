@@ -129,9 +129,29 @@ def analyze_task_with_llm(task_text):
         client = openai.OpenAI(api_key=os.getenv('OPENAI_API_KEY'))
         
         prompt = f"""
-        Analiza la siguiente tarea y clasifícala según estos criterios:
+        Analiza la siguiente tarea y clasifícala de manera estricta:
         
         Tarea: "{task_text}"
+        
+        REGLAS DE CLASIFICACIÓN:
+        
+        URGENCIA - "Urgente" SIEMPRE que:
+        - Mencione "hoy", "mañana", "ahora", "ya", "inmediato"
+        - Tenga plazos específicos: "antes de las X", "para el día X"
+        - Use palabras fuertes: "urgente", "importante", "necesito", "tengo que"
+        - Indique consecuencias negativas: "si no lo hago...", "el jefe se enojará"
+        
+        URGENCIA - "Normal" cuando:
+        - Sea algo general sin fecha específica
+        - Use palabras suaves: "quizás", "algún día", "me gustaría"
+        - Sea un recordatorio simple
+        
+        PRIORIDAD - "Alta" cuando sea urgente + importante
+        PRIORIDAD - "Media" cuando tenga fecha pero no crítico
+        PRIORIDAD - "Baja" cuando sea algo opcional
+        
+        CATEGORÍA: Trabajo/Casa/Compras/Salud/Finanzas/Otro
+        RECORDATORIO: true si empieza con "recordar", "recordatorio", "no olvidar"
         
         Responde SOLO con un JSON con este formato:
         {{
@@ -142,30 +162,77 @@ def analyze_task_with_llm(task_text):
             "deadline": "fecha si se menciona, null si no"
         }}
         
-        Considera palabras clave de urgencia como: "hoy", "mañana", "urgente", "ya", "antes de", etc.
+        Sé estricto: si hay cualquier indicio de urgencia, clasifícalo como "Urgente".
         """
         
         response = client.chat.completions.create(
             model=os.getenv('OPENAI_MODEL', 'gpt-3.5-turbo'),
             messages=[
-                {"role": "system", "content": "Eres un asistente experto en clasificación de tareas."},
+                {"role": "system", "content": "Eres un clasificador de tareas estricto. TIENES que detectar urgencia cuando haya indicadores de tiempo inmediato, plazos, o consecuencias negativas. No seas conservador: si hay duda, clasifica como Urgente."},
                 {"role": "user", "content": prompt}
             ],
-            temperature=0.3
+            temperature=0.1
         )
         
         result = json.loads(response.choices[0].message.content)
         return result
         
     except Exception as e:
-        st.error(f"Error al analizar la tarea: {e}")
-        return {
-            "category": "Otro",
-            "priority": "Media",
-            "urgency": "Normal",
-            "is_reminder": False,
-            "deadline": None
-        }
+        st.warning(f"Usando clasificación local (Error GPT: {e})")
+        return analyze_task_local(task_text)
+
+# Función de clasificación local (respaldo)
+def analyze_task_local(task_text):
+    """Clasificación local usando reglas básicas"""
+    task_lower = task_text.lower()
+    
+    # Palabras de urgencia
+    urgent_keywords = ['hoy', 'mañana', 'ahora', 'ya', 'inmediato', 'urgente', 'antes de', 
+                      'tengo que', 'necesito', 'para el', 'deadline', 'plazo']
+    
+    # Palabras de recordatorio
+    reminder_keywords = ['recordar', 'recordatorio', 'no olvidar', 'acordarse']
+    
+    # Categorías
+    categories = {
+        'trabajo': ['trabajo', 'oficina', 'jefe', 'reunión', 'reporte', 'proyecto', 'cliente'],
+        'casa': ['casa', 'limpiar', 'cocinar', 'lavar', 'ordenar', 'habitación'],
+        'compras': ['comprar', 'supermercado', 'tienda', 'mercado', 'compras'],
+        'salud': ['salud', 'médico', 'cita', 'medicina', 'ejercicio', 'gimnasio'],
+        'finanzas': ['pagar', 'factura', 'dinero', 'banco', 'cuenta', 'impuesto']
+    }
+    
+    # Detectar urgencia
+    is_urgent = any(keyword in task_lower for keyword in urgent_keywords)
+    
+    # Detectar recordatorio
+    is_reminder = any(keyword in task_lower for keyword in reminder_keywords)
+    
+    # Detectar categoría
+    category = "Otro"
+    for cat, keywords in categories.items():
+        if any(keyword in task_lower for keyword in keywords):
+            category = cat.capitalize()
+            break
+    
+    # Determinar prioridad
+    if is_urgent:
+        priority = "Alta"
+    elif any(word in task_lower for word in ['me gustaría', 'quizás', 'algún día']):
+        priority = "Baja"
+    else:
+        priority = "Media"
+    
+    # Urgencia
+    urgency = "Urgente" if is_urgent else "Normal"
+    
+    return {
+        "category": category,
+        "priority": priority,
+        "urgency": urgency,
+        "is_reminder": is_reminder,
+        "deadline": None
+    }
 
 # Función para guardar tarea
 def save_task(task_data):
