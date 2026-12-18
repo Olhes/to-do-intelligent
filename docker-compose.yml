@@ -1,0 +1,43 @@
+services:
+  postgres_db:
+    image: postgres:15-alpine
+    container_name: DU_postgres_db
+    restart: always
+    environment:
+      POSTGRES_DB: ${DATABASE_NAME:-DU_db}
+      POSTGRES_USER: ${DATABASE_USER:-DU_user}
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:-DU_password}
+    ports:
+      - "${POSTGRES_PORT:-5434}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - todo_network
+
+  api_backend:
+    build: .
+    container_name: todo_api_backend
+    restart: always
+    ports:
+      - "${API_PORT:-8000}:8000"
+    environment:
+      - DATABASE_HOST=postgres_db
+      - DATABASE_PORT=5432
+      - DATABASE_NAME=${DATABASE_NAME:-DU_db}
+      - DATABASE_USER=${DATABASE_USER:-DU_user}
+      - DATABASE_PASSWORD=${DATABASE_PASSWORD:-DU_password}
+      - DATABASE_URL=postgresql://${DATABASE_USER:-DU_user}:${DATABASE_PASSWORD:-DU_password}@postgres_db:5432/${DATABASE_NAME:-DU_db}
+      - COHERE_API_KEY=${COHERE_API_KEY}
+    depends_on:
+      - postgres_db
+    networks:
+      - todo_network
+    command: uvicorn api_server:app --host 0.0.0.0 --port 8000 --reload
+
+volumes:
+  postgres_data:
+
+networks:
+  todo_network:
+    driver: bridge
